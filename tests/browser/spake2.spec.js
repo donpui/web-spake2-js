@@ -12,11 +12,13 @@ test.beforeAll(async () => {
   await buildBundle()
 })
 
-test('SPAKE2+ runs in browser', async ({ page }) => {
+test('SPAKE2+ and Magic Wormhole SPAKE2 run in browser', async ({ page }) => {
   await page.setContent('<html><body></body></html>')
   const bundlePath = path.resolve(projectRoot, 'tests', 'browser', 'dist', 'bundle.js')
   await page.addScriptTag({ path: bundlePath, type: 'module' })
   await page.evaluate(() => window.runSpake2Demo())
   const sharedHex = await page.evaluate(() => window.__spake2SharedKeyHex)
   expect(sharedHex).toHaveLength(64)
+  const wormholeHex = await page.evaluate(() => window.__wormholeSharedKeyHex)
+  expect(wormholeHex).toHaveLength(64)
 })

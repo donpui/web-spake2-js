@@ -44,7 +44,6 @@ describe('SPAKE2 (Ed25519)', function () {
     const messageA = client.getMessage()
     const messageB = server.getMessage()
 
-    server.finish(messageA)
     const sharedSecretClient = client.finish(messageB)
     const confirmationClient = sharedSecretClient.getConfirmation()
 

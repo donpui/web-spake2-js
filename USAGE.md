@@ -19,11 +19,9 @@ The test suite is exercised on Node.js 18+; Node.js 22 works as well. Ensure you
 
 ### Importing
 
-```js
-// CommonJS
-const { spake2, spake2Plus } = require('web-spake2-js')
+The package is published as an ES module:
 
-// ESM / bundlers
+```js
 import { spake2, spake2Plus } from 'web-spake2-js'
 ```
 
@@ -72,7 +70,7 @@ If you omit `length`, the library derives the required lengths automatically bas
 The balanced protocol assumes both sides share the password. Typical flow:
 
 ```js
-const spake2 = require('web-spake2-js')
+import { spake2 } from 'web-spake2-js'
 
 const options = {
   suite: 'P256-SHA256-HKDF-SHA256-HMAC-SHA256',
@@ -86,7 +84,7 @@ const password = 'correct horse battery staple'
 const salt = 'unique-per-user-salt'
 
 // Both sides agree on the verifier beforehand if you use an authenticated verifier store.
-const s = spake2.spake2(options)
+const s = spake2(options)
 const verifier = await s.computeVerifier(password, salt) // Uint8Array
 ```
 
@@ -125,7 +123,34 @@ const sharedSecretServer = serverSecret.toUint8Array()
 
 ---
 
-## 5. Running SPAKE2+ (Augmented PAKE)
+## 5. Magic Wormhole compatibility
+
+Magic Wormhole uses the older `python-spake2` symmetric profile, not the RFC
+9382 profile above. Use the dedicated API and pass the complete Wormhole code
+(including its numeric nameplate) plus the application `appid`:
+
+```js
+import { magicWormhole } from 'web-spake2-js'
+
+const pake = magicWormhole(
+  '7-correct-horse-battery-staple',
+  'lothar.com/wormhole/text-or-file-xfer'
+)
+
+const pakeV1 = pake.start() // 33 bytes: ASCII "S" followed by an Ed25519 point
+// Hex-encode pakeV1 and send it as { pake_v1: "..." } in the mailbox "pake" phase.
+
+// Decode the peer's payload.pake_v1 hex string back to 33 bytes first.
+const wormholeKey = pake.finish(peerPakeV1) // 32-byte python-spake2-compatible key
+```
+
+Call `start()` and `finish()` exactly once per instance. Wormhole does not use
+RFC 9382 confirmation messages: successful decryption of the peer's first
+NaCl SecretBox message proves possession of the same key. The subsequent
+phase-key HKDF and SecretBox framing belong to the broader Magic Wormhole
+client protocol and are not implemented by this package.
+
+## 6. Running SPAKE2+ (Augmented PAKE)
 
 SPAKE2+ is asymmetrical: the client knows the password, the server stores a verifier (`w0`, `L`). Registration happens offline:
 
@@ -177,7 +202,7 @@ For SPAKE2+, `toBuffer()` returns the HKDF-derived shared key from RFC 9383 (“
 
 ---
 
-## 6. Options Reference
+## 7. Options Reference
 
 | Option | Location | Purpose |
 |--------|----------|---------|
@@ -191,7 +216,7 @@ When loading saved state objects, you may omit `suite`; the loader defaults to `
 
 ---
 
-## 7. Testing and Verification
+## 8. Testing and Verification
 
 1. Run the bundled test suite:
    ```bash
@@ -205,7 +230,7 @@ When loading saved state objects, you may omit `suite`; the loader defaults to `
 
 ---
 
-## 8. Best Practices and Caveats
+## 9. Best Practices and Caveats
 
 - **Randomness**: Do not reuse `clientState.getMessage()` outputs. Each exchange must generate fresh random scalars.
 - **Identity handling**: Always provide explicit identities to avoid unknown-key-share vulnerabilities.
@@ -215,7 +240,7 @@ When loading saved state objects, you may omit `suite`; the loader defaults to `
 
 ---
 
-## 9. Further Reading
+## 10. Further Reading
 
 - [RFC 9382 – SPAKE2](https://www.rfc-editor.org/rfc/rfc9382)
 - [RFC 9383 – SPAKE2+](https://www.rfc-editor.org/rfc/rfc9383)

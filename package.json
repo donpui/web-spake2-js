@@ -1,47 +1,59 @@
 {
   "name": "web-spake2-js",
-  "version": "1.0.0",
-  "description": "A Javascript package for SPAKE2 and SPAKE2+ for web",
+  "version": "1.1.0",
+  "description": "SPAKE2, SPAKE2+, and Magic Wormhole SPAKE2 for modern JavaScript runtimes",
   "type": "module",
   "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "README.md",
+    "USAGE.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=18"
+  },
   "author": "Donatas Puidokas <donpui@gmail.com>",
-  "repository": "git@github.com:donpui/web-spake2-js.git",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/donpui/web-spake2-js.git"
+  },
   "license": "Apache-2.0",
   "scripts": {
-    "lint": "eslint src",
-    "lint-fix": "eslint src --fix",
-    "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js tests/unit --coverage --reporters default jest-stare",
-    "test:unit": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js tests/unit --coverage --reporters default jest-stare",
-    "test:browser": "node tests/browser/setup.js && npx playwright test --config=playwright.config.js",
-    "doc": "documentation build src/** -f html -o doc"
+    "lint": "eslint .",
+    "lint-fix": "eslint . --fix",
+    "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js tests/unit --coverage --reporters default",
+    "test:unit": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js tests/unit --coverage --reporters default",
+    "test:browser": "playwright test --config=playwright.config.js"
   },
   "devDependencies": {
-    "@eslint/eslintrc": "^3.1.0",
-    "@eslint/js": "^9.38.0",
-    "@playwright/test": "^1.56.1",
+    "@eslint/js": "^9.39.5",
+    "@playwright/test": "^1.61.1",
     "@rollup/plugin-alias": "^6.0.0",
-    "@rollup/plugin-commonjs": "^29.0.0",
+    "@rollup/plugin-commonjs": "^29.0.3",
     "@rollup/plugin-inject": "^5.0.5",
     "@rollup/plugin-json": "^6.1.0",
     "@rollup/plugin-node-resolve": "^16.0.3",
     "crypto-browserify": "^3.12.1",
-    "eslint": "^9.38.0",
+    "eslint": "^9.39.5",
     "eslint-plugin-import": "^2.32.0",
-    "eslint-plugin-n": "^17.23.1",
-    "eslint-plugin-promise": "^7.2.1",
-    "jest": "^30.2.0",
-    "jest-stare": "^2.4.1",
-    "playwright": "^1.56.1",
-    "rollup": "^4.52.5",
+    "eslint-plugin-n": "^17.24.0",
+    "eslint-plugin-promise": "^7.3.0",
+    "jest": "^30.4.2",
+    "rollup": "^4.62.2",
     "rollup-plugin-node-polyfills": "^0.2.1",
-    "stream-browserify": "^3.0.0",
-    "vite": "^7.1.12"
+    "stream-browserify": "^3.0.0"
   },
   "dependencies": {
-    "bn.js": "^5.0.0",
-    "elliptic": "^6.5.0",
+    "bn.js": "^5.2.5",
+    "elliptic": "^6.6.1",
     "hash.js": "^1.1.7",
-    "futoin-hkdf": "^1.2.0",
+    "futoin-hkdf": "^1.5.3",
     "scrypt-js": "^3.0.1"
   },
   "jest": {

@@ -1,25 +1,47 @@
 import js from '@eslint/js'
-import { FlatCompat } from '@eslint/eslintrc'
-import path from 'path'
-import { fileURLToPath } from 'url'
-
-const __filename = fileURLToPath(import.meta.url)
-const __dirname = path.dirname(__filename)
-const compat = new FlatCompat({ baseDirectory: __dirname })
+import importPlugin from 'eslint-plugin-import'
+import nodePlugin from 'eslint-plugin-n'
+import promisePlugin from 'eslint-plugin-promise'
 
 export default [
-  { ignores: ['tests/browser/dist/**'] },
+  {
+    ignores: [
+      'coverage/**',
+      'doc/**',
+      'jest-stare/**',
+      'test-results/**',
+      'tests/browser/dist/**'
+    ]
+  },
   js.configs.recommended,
-  ...compat.extends(
-    'plugin:import/recommended',
-    'plugin:n/recommended',
-    'plugin:promise/recommended'
-  ),
+  importPlugin.flatConfigs.recommended,
+  nodePlugin.configs['flat/recommended-module'],
+  promisePlugin.configs['flat/recommended'],
   {
     languageOptions: { ecmaVersion: 'latest', sourceType: 'module' },
     rules: {
       'no-console': 'off',
       'n/no-unsupported-features/node-builtins': 'off'
+    }
+  },
+  {
+    files: [
+      'tests/browser/spake2-demo.js',
+      'tests/browser/spake2.spec.js'
+    ],
+    languageOptions: {
+      globals: {
+        window: 'readonly'
+      }
+    }
+  },
+  {
+    files: ['tests/browser/setup.js'],
+    languageOptions: { globals: { process: 'readonly' } },
+    rules: {
+      // eslint-plugin-import 2.x cannot resolve this package's ESM-only
+      // conditional export, although Node and Rollup resolve it correctly.
+      'import/no-unresolved': ['error', { ignore: ['^@rollup/plugin-alias$'] }]
     }
   }
 ]

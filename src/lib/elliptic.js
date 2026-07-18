@@ -1,6 +1,6 @@
 import BN from 'bn.js'
 import elliptic from 'elliptic'
-import { toBytes, fromHex } from './bytes.js'
+import { toBytes, fromHex, equalBytes } from './bytes.js'
 
 const { ec: EC } = elliptic
 
@@ -93,15 +93,35 @@ class Elliptic {
   }
 
   decodePoint (value) {
+    const bytes = typeof value === 'string' ? fromHex(value) : toBytes(value)
+
     if (this.name === 'ed25519') {
-      const bytes = typeof value === 'string' ? fromHex(value) : toBytes(value)
+      if (bytes.length !== 32) throw new Error('invalid Ed25519 point length')
       const b = bnFromLittleEndian(bytes)
+      const y = b.mod(TWO_POW_255)
+      if (y.gte(this.curve.p)) throw new Error('non-canonical Ed25519 point')
       // b = [x % 2 (1bit)][y (255bits)]
-      return this.curve.pointFromY(b.mod(TWO_POW_255).toString(16), b.gte(TWO_POW_255))
+      const point = this.curve.pointFromY(y.toString(16), b.gte(TWO_POW_255))
+      if (!this.curve.validate(point) || !equalBytes(this.encodePoint(point), bytes)) {
+        throw new Error('invalid Ed25519 point')
+      }
+      return point
     }
 
-    const bytes = typeof value === 'string' ? fromHex(value) : toBytes(value)
-    return this.curve.decodePoint(bytes)
+    const fieldLength = Math.ceil(this.curve.p.bitLength() / 8)
+    const prefix = bytes[0]
+    const compressed = prefix === 0x02 || prefix === 0x03
+    const expectedLength = compressed ? fieldLength + 1 : 2 * fieldLength + 1
+    if ((!compressed && prefix !== 0x04) || bytes.length !== expectedLength) {
+      throw new Error('invalid SEC1 point encoding')
+    }
+
+    const point = this.curve.decodePoint(bytes)
+    const canonical = Uint8Array.from(point.encode('array', compressed))
+    if (!this.curve.validate(point) || !equalBytes(canonical, bytes)) {
+      throw new Error('invalid elliptic curve point')
+    }
+    return point
   }
 
   encodePoint (point) {

@@ -89,3 +89,5 @@ typings/
 
 doc
 jest-stare
+test-results
+tests/browser/dist

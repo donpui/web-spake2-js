@@ -4,12 +4,14 @@ import { cipherSuites } from './lib/cipher-suites.js'
 import { randomInteger } from './lib/random.js'
 import {
   toBytes,
+  concatBytes,
   concatLengthPrefixed,
   equalBytes,
   toHex,
   fromHex,
   bufferFrom
 } from './lib/bytes.js'
+import { magicWormhole, MagicWormholeSPAKE2 } from './magic-wormhole.js'
 
 function encodeScalar (scalar, length) {
   return scalar.toArrayLike(Uint8Array, 'be', length)
@@ -19,6 +21,48 @@ function getCipherSuite (name) {
   const cipherSuite = cipherSuites[name]
   if (!cipherSuite) throw new Error('undefined cipher suite')
   return cipherSuite
+}
+
+function optionalBytes (value) {
+  return value === undefined || value === null ? new Uint8Array(0) : toBytes(value)
+}
+
+function decodeScalar (value, cipherSuite, name) {
+  const bytes = toBytes(value)
+  if (bytes.length !== cipherSuite.scalarLength) {
+    throw new Error(`${name} must be exactly ${cipherSuite.scalarLength} bytes`)
+  }
+  const scalar = new BN(toHex(bytes), 16)
+  if (scalar.gte(cipherSuite.curve.p)) throw new Error(`${name} is out of range`)
+  return scalar
+}
+
+function decodeSavedScalar (value, curve, name) {
+  const scalar = BN.isBN(value) ? value.clone() : new BN(value, 16)
+  if (scalar.isNeg() || scalar.gte(curve.p)) throw new Error(`${name} is out of range`)
+  return scalar
+}
+
+function decodePeerPoint (value, curve) {
+  const bytes = toBytes(value)
+  const point = curve.decodePoint(bytes)
+  if (!equalBytes(curve.encodePoint(point), bytes)) {
+    throw new Error('non-canonical curve point encoding')
+  }
+  if (point.isInfinity() || !point.mul(curve.p).isInfinity()) {
+    throw new Error('curve point is not in the prime-order subgroup')
+  }
+  return point
+}
+
+function getAad (options) {
+  const aad = optionalBytes(options.kdf?.AAD)
+  if (aad.length > 8176) throw new Error('AAD exceeds the RFC 9382 maximum length')
+  return aad
+}
+
+function kdfInfo (label, aad) {
+  return concatBytes(toBytes(label), aad)
 }
 
 function getContextBytes (options, cipherSuite) {
@@ -31,8 +75,8 @@ function getContextBytes (options, cipherSuite) {
 function buildSpake2Transcript ({ clientIdentity, serverIdentity, clientMessage, serverMessage, sharedKey, w, cipherSuite }) {
   const wEncoded = encodeScalar(w, cipherSuite.scalarLength)
   return concatLengthPrefixed(
-    clientIdentity ? toBytes(clientIdentity) : new Uint8Array(0),
-    serverIdentity ? toBytes(serverIdentity) : new Uint8Array(0),
+    optionalBytes(clientIdentity),
+    optionalBytes(serverIdentity),
     clientMessage,
     serverMessage,
     sharedKey,
@@ -48,8 +92,8 @@ function buildSpake2PlusTranscript ({ context, clientIdentity, serverIdentity, c
   const w0Encoded = encodeScalar(w0, cipherSuite.scalarLength)
   return concatLengthPrefixed(
     context,
-    clientIdentity ? toBytes(clientIdentity) : new Uint8Array(0),
-    serverIdentity ? toBytes(serverIdentity) : new Uint8Array(0),
+    optionalBytes(clientIdentity),
+    optionalBytes(serverIdentity),
     MEncoded,
     NEncoded,
     clientMessage,
@@ -105,13 +149,13 @@ class SPAKE2 {
     const y = randomInteger(new BN(0), p)
 
     if (!options.plus) {
-      const w = new BN(toHex(verifier), 16)
+      const w = decodeScalar(verifier, cipherSuite, 'verifier')
       return new ServerSPAKE2State({ clientIdentity, serverIdentity, w, y, options, cipherSuite })
     }
 
     const { curve } = cipherSuite
-    const w0 = new BN(toHex(verifier.w0), 16).mod(p)
-    const L = curve.decodePoint(verifier.L)
+    const w0 = decodeScalar(verifier.w0, cipherSuite, 'verifier.w0')
+    const L = decodePeerPoint(verifier.L, curve)
     return new ServerSPAKE2PlusState({ clientIdentity, serverIdentity, w0, L, y, options, cipherSuite })
   }
 
@@ -180,10 +224,12 @@ class ClientSPAKE2State {
   finish (incomingMessage) {
     const { cipherSuite, options, clientIdentity, serverIdentity, T, w, x, clientMessage } = this
     if (!T || !clientMessage) throw new Error('getMessage method needs to be called before this method')
+    if (this.finished) throw new Error('finish method may only be called once')
+    this.finished = true
 
     const { curve } = cipherSuite
     const { h } = curve
-    const S = curve.decodePoint(incomingMessage)
+    const S = decodePeerPoint(incomingMessage, curve)
     const serverMessage = curve.encodePoint(S)
     if (S.mul(h).isInfinity()) throw new Error('invalid curve point')
 
@@ -228,8 +274,8 @@ class ClientSPAKE2State {
     const cipherSuite = getCipherSuite(suite)
     return new ClientSPAKE2State({
       options,
-      x: new BN(x, 16),
-      w: new BN(w, 16),
+      x: decodeSavedScalar(x, cipherSuite.curve, 'x'),
+      w: decodeSavedScalar(w, cipherSuite.curve, 'w'),
       clientIdentity,
       serverIdentity,
       cipherSuite
@@ -260,10 +306,12 @@ class ServerSPAKE2State {
   finish (incomingMessage) {
     const { options, cipherSuite, clientIdentity, serverIdentity, S, w, y, serverMessage } = this
     if (!S || !serverMessage) throw new Error('getMessage method needs to be called before this method')
+    if (this.finished) throw new Error('finish method may only be called once')
+    this.finished = true
 
     const { curve } = cipherSuite
     const { h } = curve
-    const T = curve.decodePoint(incomingMessage)
+    const T = decodePeerPoint(incomingMessage, curve)
     const clientMessage = curve.encodePoint(T)
     if (T.mul(h).isInfinity()) throw new Error('invalid curve point')
 
@@ -308,8 +356,8 @@ class ServerSPAKE2State {
     const cipherSuite = getCipherSuite(suite)
     return new ServerSPAKE2State({
       options,
-      y: new BN(y, 16),
-      w: new BN(w, 16),
+      y: decodeSavedScalar(y, cipherSuite.curve, 'y'),
+      w: decodeSavedScalar(w, cipherSuite.curve, 'w'),
       clientIdentity,
       serverIdentity,
       cipherSuite
@@ -341,10 +389,12 @@ class ClientSPAKE2PlusState {
   finish (incomingMessage) {
     const { options, cipherSuite, clientIdentity, serverIdentity, T, w0, w1, x, clientMessage } = this
     if (!T || !clientMessage) throw new Error('getMessage method needs to be called before this method')
+    if (this.finished) throw new Error('finish method may only be called once')
+    this.finished = true
 
     const { curve } = cipherSuite
     const { h } = curve
-    const S = curve.decodePoint(incomingMessage)
+    const S = decodePeerPoint(incomingMessage, curve)
     const serverMessage = curve.encodePoint(S)
     if (S.mul(h).isInfinity()) throw new Error('invalid curve point')
 
@@ -395,9 +445,9 @@ class ClientSPAKE2PlusState {
     const cipherSuite = getCipherSuite(suite)
     return new ClientSPAKE2PlusState({
       options,
-      x: new BN(x, 16),
-      w0: new BN(w0, 16),
-      w1: new BN(w1, 16),
+      x: decodeSavedScalar(x, cipherSuite.curve, 'x'),
+      w0: decodeSavedScalar(w0, cipherSuite.curve, 'w0'),
+      w1: decodeSavedScalar(w1, cipherSuite.curve, 'w1'),
       clientIdentity,
       serverIdentity,
       cipherSuite
@@ -429,10 +479,12 @@ class ServerSPAKE2PlusState {
   finish (incomingMessage) {
     const { options, cipherSuite, clientIdentity, serverIdentity, S, w0, L, y, serverMessage } = this
     if (!S || !serverMessage) throw new Error('getMessage method needs to be called before this method')
+    if (this.finished) throw new Error('finish method may only be called once')
+    this.finished = true
 
     const { curve } = cipherSuite
     const { h } = curve
-    const T = curve.decodePoint(incomingMessage)
+    const T = decodePeerPoint(incomingMessage, curve)
     const clientMessage = curve.encodePoint(T)
     if (T.mul(h).isInfinity()) throw new Error('invalid curve point')
 
@@ -483,9 +535,9 @@ class ServerSPAKE2PlusState {
     const pointBytes = typeof L === 'string' ? fromHex(L) : toBytes(L)
     return new ServerSPAKE2PlusState({
       options,
-      y: new BN(y, 16),
-      w0: new BN(w0, 16),
-      L: cipherSuite.curve.decodePoint(pointBytes),
+      y: decodeSavedScalar(y, cipherSuite.curve, 'y'),
+      w0: decodeSavedScalar(w0, cipherSuite.curve, 'w0'),
+      L: decodePeerPoint(pointBytes, cipherSuite.curve),
       clientIdentity,
       serverIdentity,
       cipherSuite
@@ -508,17 +560,17 @@ class ClientSharedSecret {
     const hashTranscript = cipherSuite.hash(transcript)
     this.hashTranscript = hashTranscript
 
-    const aad = options.kdf.AAD || ''
+    const aad = getAad(options)
     const salt = new Uint8Array(0)
     const hashLength = cipherSuite.hashLength
 
     if (options.plus) {
       const confirmLength = hashLength * 2
-      const confirmationKeys = cipherSuite.kdf(salt, hashTranscript, 'ConfirmationKeys' + aad, confirmLength)
+      const confirmationKeys = cipherSuite.kdf(salt, hashTranscript, kdfInfo('ConfirmationKeys', aad), confirmLength)
       const half = Math.floor(confirmationKeys.length / 2)
       this.K_confirmP = confirmationKeys.subarray(0, half)
       this.K_confirmV = confirmationKeys.subarray(half)
-      this.sharedKey = cipherSuite.kdf(salt, hashTranscript, 'SharedKey' + aad, hashLength)
+      this.sharedKey = cipherSuite.kdf(salt, hashTranscript, kdfInfo('SharedKey', aad), hashLength)
       return
     }
 
@@ -526,7 +578,7 @@ class ClientSharedSecret {
     this.Ke = hashTranscript.subarray(0, Math.floor(transcriptLen / 2))
     this.Ka = hashTranscript.subarray(Math.floor(transcriptLen / 2))
 
-    const confirmationKeys = cipherSuite.kdf(salt, this.Ka, 'ConfirmationKeys' + aad, hashLength)
+    const confirmationKeys = cipherSuite.kdf(salt, this.Ka, kdfInfo('ConfirmationKeys', aad), hashLength)
     const half = Math.floor(confirmationKeys.length / 2)
     this.KcA = confirmationKeys.subarray(0, half)
     this.KcB = confirmationKeys.subarray(half)
@@ -557,11 +609,12 @@ class ClientSharedSecret {
   }
 
   toBuffer () {
-    return bufferFrom(this.hashTranscript)
+    return bufferFrom(this.options.plus ? this.sharedKey : this.Ke)
   }
 
   toUint8Array () {
-    return this.hashTranscript.slice()
+    const bytes = this.options.plus ? this.sharedKey : this.Ke
+    return bytes.slice()
   }
 
   toKeBuffer () {
@@ -617,18 +670,18 @@ class ServerSharedSecret {
     const hashTranscript = cipherSuite.hash(transcript)
     this.hashTranscript = hashTranscript
 
-    const aad = options.kdf.AAD || ''
+    const aad = getAad(options)
     const salt = new Uint8Array(0)
 
     const hashLength = cipherSuite.hashLength
 
     if (options.plus) {
       const confirmLength = hashLength * 2
-      const confirmationKeys = cipherSuite.kdf(salt, hashTranscript, 'ConfirmationKeys' + aad, confirmLength)
+      const confirmationKeys = cipherSuite.kdf(salt, hashTranscript, kdfInfo('ConfirmationKeys', aad), confirmLength)
       const half = Math.floor(confirmationKeys.length / 2)
       this.K_confirmP = confirmationKeys.subarray(0, half)
       this.K_confirmV = confirmationKeys.subarray(half)
-      this.sharedKey = cipherSuite.kdf(salt, hashTranscript, 'SharedKey' + aad, hashLength)
+      this.sharedKey = cipherSuite.kdf(salt, hashTranscript, kdfInfo('SharedKey', aad), hashLength)
       return
     }
 
@@ -636,7 +689,7 @@ class ServerSharedSecret {
     this.Ke = hashTranscript.subarray(0, Math.floor(transcriptLen / 2))
     this.Ka = hashTranscript.subarray(Math.floor(transcriptLen / 2))
 
-    const confirmationKeys = cipherSuite.kdf(salt, this.Ka, 'ConfirmationKeys' + aad, hashLength)
+    const confirmationKeys = cipherSuite.kdf(salt, this.Ka, kdfInfo('ConfirmationKeys', aad), hashLength)
     const half = Math.floor(confirmationKeys.length / 2)
     this.KcA = confirmationKeys.subarray(0, half)
     this.KcB = confirmationKeys.subarray(half)
@@ -667,11 +720,12 @@ class ServerSharedSecret {
   }
 
   toBuffer () {
-    return bufferFrom(this.hashTranscript)
+    return bufferFrom(this.options.plus ? this.sharedKey : this.Ke)
   }
 
   toUint8Array () {
-    return this.hashTranscript.slice()
+    const bytes = this.options.plus ? this.sharedKey : this.Ke
+    return bytes.slice()
   }
 
   toKeBuffer () {
@@ -713,11 +767,17 @@ class ServerSharedSecret {
 }
 
 function spake2Factory (options = {}, plus = false) {
-  let { suite } = options
+  const normalizedOptions = {
+    ...options,
+    kdf: { ...(options.kdf || {}) },
+    mhf: { ...(options.mhf || {}) },
+    plus
+  }
+  let { suite } = normalizedOptions
   if (suite === undefined) suite = 'ED25519-SHA256-HKDF-SHA256-HMAC-SHA256'
   const cipherSuite = getCipherSuite(suite)
-  options.plus = plus
-  return new SPAKE2(options, cipherSuite)
+  normalizedOptions.suite = suite
+  return new SPAKE2(normalizedOptions, cipherSuite)
 }
 
 const spake2 = options => spake2Factory(options, false)
@@ -732,7 +792,9 @@ export {
   ClientSPAKE2PlusState,
   ServerSPAKE2PlusState,
   ClientSharedSecret,
-  ServerSharedSecret
+  ServerSharedSecret,
+  magicWormhole,
+  MagicWormholeSPAKE2
 }
 
 export default {
@@ -744,5 +806,7 @@ export default {
   ClientSPAKE2PlusState,
   ServerSPAKE2PlusState,
   ClientSharedSecret,
-  ServerSharedSecret
+  ServerSharedSecret,
+  magicWormhole,
+  MagicWormholeSPAKE2
 }

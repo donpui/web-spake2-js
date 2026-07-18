@@ -74,10 +74,11 @@ describe('SPAKE2 (P-256 test vector)', function () {
     assert.strictEqual(toHex(confirmationServer), vector.confirmationServer)
     assert.doesNotThrow(() => sharedSecretClient.verify(confirmationServer))
 
-    // toBuffer() now returns the full hashTranscript instead of truncated Ke
-    assert.strictEqual(sharedSecretClient.toBuffer().toString('hex'), vector.hashTranscript)
+    assert.strictEqual(toHex(sharedSecretClient.getTranscriptHash()), vector.hashTranscript)
     assert.deepStrictEqual(sharedSecretClient.toBuffer(), sharedSecretServer.toBuffer())
-    // toKeBuffer() returns the truncated Ke (old behavior)
+    // RFC 9382 outputs Ke, not the full transcript hash.
+    assert.strictEqual(sharedSecretClient.toBuffer().toString('hex'), vector.sharedSecret)
+    assert.strictEqual(toHex(sharedSecretClient.toUint8Array()), vector.sharedSecret)
     assert.strictEqual(sharedSecretClient.toKeBuffer().toString('hex'), vector.sharedSecret)
   })
 })

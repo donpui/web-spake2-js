@@ -33,7 +33,18 @@ function randomBytes (size) {
  */
 export function randomInteger (l, r) {
   const range = r.sub(l)
-  const size = Math.ceil(range.sub(new BN(1)).toString(16).length / 2)
-  const v = new BN(toHex(randomBytes(size + 8)), 16)
-  return v.mod(range).add(l)
+  if (range.lten(0)) throw new Error('random integer range must be positive')
+
+  const bitLength = range.subn(1).bitLength()
+  const size = Math.max(1, Math.ceil(bitLength / 8))
+  const excessBits = size * 8 - bitLength
+
+  // Rejection sampling is required here: reducing a random integer modulo
+  // the range introduces bias unless the range is a power of two.
+  while (true) {
+    const bytes = randomBytes(size)
+    if (excessBits > 0) bytes[0] &= 0xff >>> excessBits
+    const candidate = new BN(toHex(bytes), 16)
+    if (candidate.lt(range)) return candidate.add(l)
+  }
 }

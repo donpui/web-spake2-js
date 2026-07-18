@@ -1,6 +1,4 @@
-import { spake2Plus } from '../../src/index.js'
-
-const encoder = new TextEncoder()
+import { magicWormhole, spake2Plus } from '../../src/index.js'
 
 function toHex (bytes) {
   let out = ''
@@ -38,6 +36,18 @@ async function run () {
   const shared = clientSecret.toUint8Array()
 
   window.__spake2SharedKeyHex = toHex(shared)
+
+  const appId = 'lothar.com/wormhole/text-or-file-xfer'
+  const wormholeA = magicWormhole('7-correct-horse-battery-staple', appId)
+  const wormholeB = magicWormhole('7-correct-horse-battery-staple', appId)
+  const pakeA = wormholeA.start()
+  const pakeB = wormholeB.start()
+  const wormholeKeyA = wormholeA.finish(pakeB)
+  const wormholeKeyB = wormholeB.finish(pakeA)
+  if (toHex(wormholeKeyA) !== toHex(wormholeKeyB)) {
+    throw new Error('Magic Wormhole SPAKE2 keys do not match')
+  }
+  window.__wormholeSharedKeyHex = toHex(wormholeKeyA)
 }
 
 window.runSpake2Demo = run

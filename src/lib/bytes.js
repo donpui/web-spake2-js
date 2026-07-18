@@ -58,7 +58,6 @@ export function concatLengthPrefixed (...values) {
   const pieces = []
   for (const value of values) {
     const bytes = toBytes(value)
-    if (bytes.length === 0) continue
     pieces.push(encodeLengthLE(bytes.length))
     pieces.push(bytes)
   }
@@ -87,6 +86,9 @@ export function toHex (bytes) {
 
 export function fromHex (hex) {
   const normalized = hex.trim().toLowerCase()
+  if (normalized.length % 2 !== 0 || !/^[0-9a-f]*$/.test(normalized)) {
+    throw new Error('invalid hexadecimal string')
+  }
   const out = new Uint8Array(normalized.length / 2)
   for (let i = 0; i < out.length; i++) {
     out[i] = parseInt(normalized.substr(i * 2, 2), 16)
