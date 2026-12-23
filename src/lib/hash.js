@@ -1,4 +1,4 @@
-import hashJs from 'hash.js'
+import { sha256 as nobleSha256, sha512 as nobleSha512 } from '@noble/hashes/sha2.js'
 import { toBytes } from './bytes.js'
 import { nativeCrypto } from './native.js'
 
@@ -13,7 +13,7 @@ export function sha256 (content) {
   if (nativeCrypto) {
     return new Uint8Array(nativeCrypto.createHash('sha256').update(input).digest())
   }
-  return Uint8Array.from(hashJs.sha256().update(input).digest())
+  return nobleSha256(input)
 }
 
 /**
@@ -27,5 +27,5 @@ export function sha512 (content) {
   if (nativeCrypto) {
     return new Uint8Array(nativeCrypto.createHash('sha512').update(input).digest())
   }
-  return Uint8Array.from(hashJs.sha512().update(input).digest())
+  return nobleSha512(input)
 }

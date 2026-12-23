@@ -58,4 +58,29 @@ describe('Magic Wormhole SPAKE2 interoperability', function () {
     wrongSide.start()
     assert.throws(() => wrongSide.finish(Uint8Array.from([0x41, ...message.subarray(1)])), /invalid Magic Wormhole/)
   })
+
+  it('accepts the ephemeral scalar in every supported form', function () {
+    const hex = vector.xA.padStart(64, '0')
+    const bytes = Uint8Array.from(hex.match(/../g), byte => parseInt(byte, 16))
+    for (const scalar of [BigInt('0x' + hex), new BN(hex, 16), hex, bytes]) {
+      assert.strictEqual(toHex(new MagicWormholeSPAKE2(code, appId, scalar).start()), vector.messageA)
+    }
+    for (const scalar of [-1n, new BN(-1), '-1', 'ff'.repeat(32), 'not hex']) {
+      assert.throws(() => new MagicWormholeSPAKE2(code, appId, scalar), /ephemeral scalar/)
+    }
+  })
+
+  it('rejects peer points outside the prime-order subgroup', function () {
+    const points = [
+      '01' + '00'.repeat(31), // identity
+      'ec' + 'ff'.repeat(30) + '7f', // order 2
+      '00'.repeat(32) // order 4
+    ]
+    for (const point of points) {
+      const a = magicWormhole(code, appId)
+      a.start()
+      const message = Uint8Array.from(('53' + point).match(/../g), byte => parseInt(byte, 16))
+      assert.throws(() => a.finish(message), /prime-order subgroup/)
+    }
+  })
 })

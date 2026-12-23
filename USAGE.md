@@ -130,7 +130,7 @@ Magic Wormhole uses the older `python-spake2` symmetric profile, not the RFC
 (including its numeric nameplate) plus the application `appid`:
 
 ```js
-import { magicWormhole } from 'web-spake2-js'
+import { magicWormhole } from 'web-spake2-js/magic-wormhole'
 
 const pake = magicWormhole(
   '7-correct-horse-battery-staple',
@@ -143,6 +143,10 @@ const pakeV1 = pake.start() // 33 bytes: ASCII "S" followed by an Ed25519 point
 // Decode the peer's payload.pake_v1 hex string back to 33 bytes first.
 const wormholeKey = pake.finish(peerPakeV1) // 32-byte python-spake2-compatible key
 ```
+
+The `/magic-wormhole` entry point uses the package's own Ed25519 arithmetic and
+`@noble/hashes`, so web apps do not bundle the RFC 9382/9383 code and its
+dependencies. `magicWormhole` is also exported from the main entry point.
 
 Call `start()` and `finish()` exactly once per instance. Wormhole does not use
 RFC 9382 confirmation messages: successful decryption of the peer's first

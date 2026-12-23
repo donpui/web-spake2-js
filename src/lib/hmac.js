@@ -1,4 +1,5 @@
-import hashJs from 'hash.js'
+import { hmac } from '@noble/hashes/hmac.js'
+import { sha256, sha512 } from '@noble/hashes/sha2.js'
 import { toBytes } from './bytes.js'
 import { nativeCrypto } from './native.js'
 
@@ -15,7 +16,7 @@ export function hmacSha256 (content, secret) {
   if (nativeCrypto) {
     return new Uint8Array(nativeCrypto.createHmac('sha256', key).update(data).digest())
   }
-  return Uint8Array.from(hashJs.hmac(hashJs.sha256, key).update(data).digest())
+  return hmac(sha256, key, data)
 }
 
 /**
@@ -31,5 +32,5 @@ export function hmacSha512 (content, secret) {
   if (nativeCrypto) {
     return new Uint8Array(nativeCrypto.createHmac('sha512', key).update(data).digest())
   }
-  return Uint8Array.from(hashJs.hmac(hashJs.sha512, key).update(data).digest())
+  return hmac(sha512, key, data)
 }
