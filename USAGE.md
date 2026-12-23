@@ -10,7 +10,7 @@ This guide walks through the practical steps for using `web-spake2-js` to run SP
 ## 1. Installation and Runtime
 
 ```bash
-npm install web-spake2-js
+bun add github:donpui/web-spake2-js   # or: npm install github:donpui/web-spake2-js
 # or
 yarn add web-spake2-js
 ```
@@ -220,7 +220,7 @@ When loading saved state objects, you may omit `suite`; the loader defaults to `
 
 1. Run the bundled test suite:
    ```bash
-   npm test
+   bun run test
    ```
    Each test exercises SPAKE2 and SPAKE2+ against official RFC vectors.
 

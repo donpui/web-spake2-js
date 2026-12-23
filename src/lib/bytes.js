@@ -1,35 +1,12 @@
-import { Buffer } from 'buffer'
-
-let TextEncoderCtor = typeof globalThis !== 'undefined' ? globalThis.TextEncoder : undefined
-let TextDecoderCtor = typeof globalThis !== 'undefined' ? globalThis.TextDecoder : undefined
-
-try {
-  if (!TextEncoderCtor || !TextDecoderCtor) {
-    const util = await import('util')
-    TextEncoderCtor = TextEncoderCtor || util.TextEncoder
-    TextDecoderCtor = TextDecoderCtor || util.TextDecoder
-  }
-} catch {
-  // util module not available (e.g. in browser) – ignore
-}
-
-const encoder = TextEncoderCtor ? new TextEncoderCtor() : null
-const decoder = TextDecoderCtor ? new TextDecoderCtor() : null
-
-function hasBuffer () {
-  return typeof Buffer !== 'undefined'
-}
+const encoder = new TextEncoder()
+const decoder = new TextDecoder()
 
 export function toBytes (value) {
   if (value instanceof Uint8Array) return value
   if (value instanceof ArrayBuffer) return new Uint8Array(value)
   if (Array.isArray(value)) return Uint8Array.from(value)
-  if (hasBuffer() && Buffer.isBuffer && Buffer.isBuffer(value)) return new Uint8Array(value)
   if (value === undefined || value === null) return new Uint8Array(0)
-  if (typeof value === 'string') {
-    if (encoder) return encoder.encode(value)
-    if (hasBuffer()) return new Uint8Array(Buffer.from(value, 'utf8'))
-  }
+  if (typeof value === 'string') return encoder.encode(value)
   return Uint8Array.from(value)
 }
 
@@ -98,13 +75,11 @@ export function fromHex (hex) {
 
 export function bufferFrom (bytes) {
   const arr = toBytes(bytes)
-  if (hasBuffer()) return Buffer.from(arr)
+  // Node callers get a Buffer; browsers get a plain Uint8Array.
+  if (globalThis.Buffer) return globalThis.Buffer.from(arr)
   return Uint8Array.from(arr)
 }
 
 export function bytesToString (bytes) {
-  const arr = toBytes(bytes)
-  if (decoder) return decoder.decode(arr)
-  if (hasBuffer()) return Buffer.from(arr).toString('utf8')
-  throw new Error('TextDecoder is not available in this environment')
+  return decoder.decode(toBytes(bytes))
 }

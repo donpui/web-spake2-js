@@ -1,42 +1,24 @@
-import hashJs from 'hash.js'
-import { toBytes, bufferFrom, concatBytes } from './bytes.js'
+import { toBytes, concatBytes } from './bytes.js'
+import { hmacSha256, hmacSha512 } from './hmac.js'
 
-let nodeHkdf
-try {
-  const hkdfModule = await import('futoin-hkdf')
-  nodeHkdf = hkdfModule.default || hkdfModule
-} catch {
-  nodeHkdf = undefined
-}
-
-function normalizeInput (value) {
-  return toBytes(value)
-}
-
-function hkdfExtract (hashCtor, hashLen, ikm, salt) {
-  const actualSalt = salt.length ? salt : new Uint8Array(hashLen)
-  const prkArray = hashJs.hmac(hashCtor, actualSalt).update(ikm).digest()
-  return Uint8Array.from(prkArray)
-}
-
-function hkdfExpand (hashCtor, hashLen, prk, info, length) {
+// RFC 5869 HKDF on top of the given HMAC, called as hmac(content, secret).
+function hkdf (hmac, hashLen, salt, ikm, info, length) {
   const blocks = Math.ceil(length / hashLen)
   if (blocks > 255) {
     throw new Error('hkdf: length is too large')
   }
 
+  const saltBytes = toBytes(salt)
+  const infoBytes = toBytes(info)
+  const prk = hmac(ikm, saltBytes.length ? saltBytes : new Uint8Array(hashLen))
+
   const okmParts = []
   let previous = new Uint8Array(0)
-  for (let index = 0; index < blocks; index++) {
-    const hmac = hashJs.hmac(hashCtor, prk)
-    hmac.update(previous)
-    hmac.update(info)
-    hmac.update(Uint8Array.from([index + 1]))
-    previous = Uint8Array.from(hmac.digest())
+  for (let index = 1; index <= blocks; index++) {
+    previous = hmac(concatBytes(previous, infoBytes, Uint8Array.of(index)), prk)
     okmParts.push(previous)
   }
-
-  return concatBytes(...okmParts).subarray(0, length)
+  return concatBytes(...okmParts).slice(0, length)
 }
 
 /**
@@ -49,19 +31,7 @@ function hkdfExpand (hashCtor, hashLen, prk, info, length) {
  * @returns {Buffer} The derived key.
  */
 export function hkdfSha256 (salt, ikm, info, length = 32) {
-  const normalizedSalt = normalizeInput(salt)
-  const normalizedInfo = normalizeInput(info)
-  const normalizedIkm = normalizeInput(ikm)
-  const hashCtor = hashJs.sha256
-  const hashLen = hashCtor.outSize / 8
-
-  if (nodeHkdf) {
-    const result = nodeHkdf(bufferFrom(normalizedIkm), length, { salt: bufferFrom(normalizedSalt), info: bufferFrom(normalizedInfo), hash: 'SHA-256' })
-    return new Uint8Array(result)
-  }
-
-  const prk = hkdfExtract(hashCtor, hashLen, normalizedIkm, normalizedSalt)
-  return hkdfExpand(hashCtor, hashLen, prk, normalizedInfo, length)
+  return hkdf(hmacSha256, 32, salt, ikm, info, length)
 }
 
 /**
@@ -74,17 +44,5 @@ export function hkdfSha256 (salt, ikm, info, length = 32) {
  * @returns {Buffer} The derived key.
  */
 export function hkdfSha512 (salt, ikm, info, length = 64) {
-  const normalizedSalt = normalizeInput(salt)
-  const normalizedInfo = normalizeInput(info)
-  const normalizedIkm = normalizeInput(ikm)
-  const hashCtor = hashJs.sha512
-  const hashLen = hashCtor.outSize / 8
-
-  if (nodeHkdf) {
-    const result = nodeHkdf(bufferFrom(normalizedIkm), length, { salt: bufferFrom(normalizedSalt), info: bufferFrom(normalizedInfo), hash: 'SHA-512' })
-    return new Uint8Array(result)
-  }
-
-  const prk = hkdfExtract(hashCtor, hashLen, normalizedIkm, normalizedSalt)
-  return hkdfExpand(hashCtor, hashLen, prk, normalizedInfo, length)
+  return hkdf(hmacSha512, 64, salt, ikm, info, length)
 }

@@ -1,20 +1,20 @@
 import { test, expect } from '@playwright/test'
+import { execFileSync } from 'child_process'
 import path from 'path'
 import { fileURLToPath } from 'url'
 
-import { buildBundle } from './setup.js'
-
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
-const projectRoot = path.resolve(__dirname, '..', '..')
 
-test.beforeAll(async () => {
-  await buildBundle()
+const bundlePath = path.join(__dirname, 'dist', 'bundle.js')
+
+test.beforeAll(() => {
+  const entry = path.join(__dirname, 'spake2-demo.js')
+  execFileSync('bun', ['build', entry, '--target=browser', `--outfile=${bundlePath}`])
 })
 
 test('SPAKE2+ and Magic Wormhole SPAKE2 run in browser', async ({ page }) => {
   await page.setContent('<html><body></body></html>')
-  const bundlePath = path.resolve(projectRoot, 'tests', 'browser', 'dist', 'bundle.js')
   await page.addScriptTag({ path: bundlePath, type: 'module' })
   await page.evaluate(() => window.runSpake2Demo())
   const sharedHex = await page.evaluate(() => window.__spake2SharedKeyHex)

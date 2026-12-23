@@ -34,14 +34,5 @@ export default [
         window: 'readonly'
       }
     }
-  },
-  {
-    files: ['tests/browser/setup.js'],
-    languageOptions: { globals: { process: 'readonly' } },
-    rules: {
-      // eslint-plugin-import 2.x cannot resolve this package's ESM-only
-      // conditional export, although Node and Rollup resolve it correctly.
-      'import/no-unresolved': ['error', { ignore: ['^@rollup/plugin-alias$'] }]
-    }
   }
 ]
