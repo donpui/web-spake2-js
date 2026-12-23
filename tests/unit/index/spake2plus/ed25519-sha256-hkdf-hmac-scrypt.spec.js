@@ -1,5 +1,5 @@
-/* global describe, it */
 import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
 
 import { spake2Plus as createSpake2Plus } from '../../../../src/index.js'
 

@@ -1,5 +1,5 @@
-/* global describe, it */
 import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
 import BN from 'bn.js'
 
 import { CURVES, Elliptic } from '../../../src/lib/elliptic.js'

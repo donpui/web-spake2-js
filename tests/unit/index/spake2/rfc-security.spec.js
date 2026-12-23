@@ -1,5 +1,5 @@
-/* global describe, it */
 import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
 
 import { spake2 } from '../../../../src/index.js'
 import { fromHex, toHex } from '../../../../src/lib/bytes.js'

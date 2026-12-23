@@ -1,27 +1,8 @@
 import BN from 'bn.js'
 import { toHex } from './bytes.js'
 
-let nodeCrypto
-try {
-  nodeCrypto = await import('crypto')
-} catch {
-  nodeCrypto = undefined
-}
-
 function randomBytes (size) {
-  if (nodeCrypto && typeof nodeCrypto.randomBytes === 'function') {
-    const buf = nodeCrypto.randomBytes(size)
-    return new Uint8Array(buf)
-  }
-
-  const webCrypto = typeof globalThis !== 'undefined' && (globalThis.crypto || globalThis.msCrypto)
-  if (webCrypto && typeof webCrypto.getRandomValues === 'function') {
-    const array = new Uint8Array(size)
-    webCrypto.getRandomValues(array)
-    return array
-  }
-
-  throw new Error('Secure random number generator is not available in this environment')
+  return globalThis.crypto.getRandomValues(new Uint8Array(size))
 }
 
 /**
