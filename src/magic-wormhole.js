@@ -1,18 +1,14 @@
-import BN from 'bn.js'
-
-import { CURVES, Elliptic } from './lib/elliptic.js'
+import { BASE, ORDER, bytesToBigInt, decodePoint, encodePoint } from './lib/ed25519.js'
 import { sha256 } from './lib/hash.js'
 import { hkdfSha256 } from './lib/kdf.js'
-import { randomInteger } from './lib/random.js'
-import { concatBytes, equalBytes, toBytes, toHex } from './lib/bytes.js'
+import { concatBytes, equalBytes, fromHex, toBytes } from './lib/bytes.js'
 
 // python-spake2 derives this point from the public seed "symmetric". Magic
 // Wormhole uses it for both peers; it is not RFC 9382's M or N.
 const WORMHOLE_S = '6f00dae87c1be1a73b5922ef431cd8f57879569c222d22b1cd71e8546ab8e6f1'
 const SIDE_SYMMETRIC = 0x53 // ASCII "S"
 
-const curve = new Elliptic(CURVES.ed25519)
-const S = curve.decodePoint(WORMHOLE_S)
+const S = decodePoint(fromHex(WORMHOLE_S))
 
 function compareBytes (a, b) {
   const length = Math.min(a.length, b.length)
@@ -27,26 +23,41 @@ function passwordToScalar (password) {
     new Uint8Array(0),
     password,
     'SPAKE2 pw',
-    curve.scalarLength + 16
+    48 // scalar length + 16, so that the reduction below is unbiased
   )
-  return new BN(toHex(expanded), 16).mod(curve.p)
+  return bytesToBigInt(expanded) % ORDER
 }
 
+function randomScalar () {
+  // Rejection sampling: reducing modulo the order would introduce bias.
+  while (true) {
+    const bytes = globalThis.crypto.getRandomValues(new Uint8Array(32))
+    bytes[0] &= 0x1f // the order is 253 bits long
+    const candidate = bytesToBigInt(bytes)
+    if (candidate < ORDER) return candidate
+  }
+}
+
+// Accepts a bigint, a bn.js instance, a hexadecimal string or big-endian bytes.
 function normalizeScalar (scalar) {
-  if (scalar === undefined) return randomInteger(new BN(0), curve.p)
-  const value = BN.isBN(scalar)
-    ? scalar.clone()
-    : (typeof scalar === 'string' ? new BN(scalar, 16) : new BN(toHex(toBytes(scalar)), 16))
-  if (value.isNeg() || value.gte(curve.p)) throw new Error('ephemeral scalar is out of range')
+  if (scalar === undefined) return randomScalar()
+  let value
+  if (typeof scalar === 'bigint') {
+    value = scalar
+  } else if (typeof scalar === 'string' || typeof scalar?.toArrayLike === 'function') {
+    const hex = scalar.toString(16)
+    if (!/^-?[0-9a-f]+$/i.test(hex)) throw new Error('ephemeral scalar is not hexadecimal')
+    value = hex.startsWith('-') ? -BigInt('0x' + hex.slice(1)) : BigInt('0x' + hex)
+  } else {
+    value = bytesToBigInt(toBytes(scalar))
+  }
+  if (value < 0n || value >= ORDER) throw new Error('ephemeral scalar is out of range')
   return value
 }
 
 function decodeWormholePoint (bytes) {
-  const point = curve.decodePoint(bytes)
-  if (!equalBytes(curve.encodePoint(point), bytes)) {
-    throw new Error('non-canonical Magic Wormhole SPAKE2 point')
-  }
-  if (point.isInfinity() || !point.mul(curve.p).isInfinity()) {
+  const point = decodePoint(bytes) // rejects non-canonical encodings
+  if (point.isIdentity() || !point.mul(ORDER).isIdentity()) {
     throw new Error('Magic Wormhole SPAKE2 point is not in the prime-order subgroup')
   }
   return point
@@ -76,8 +87,8 @@ class MagicWormholeSPAKE2 {
     if (this.started) throw new Error('Magic Wormhole SPAKE2 start() may only be called once')
     this.started = true
 
-    const point = curve.P.mul(this.x).add(S.mul(this.w))
-    this.outboundMessage = curve.encodePoint(point)
+    const point = BASE.mul(this.x).add(S.mul(this.w))
+    this.outboundMessage = encodePoint(point)
     return concatBytes(Uint8Array.from([SIDE_SYMMETRIC]), this.outboundMessage)
   }
 
@@ -99,7 +110,7 @@ class MagicWormholeSPAKE2 {
 
     const unblinded = peerPoint.add(S.mul(this.w).neg())
     const sharedPoint = unblinded.mul(this.x)
-    const sharedPointBytes = curve.encodePoint(sharedPoint)
+    const sharedPointBytes = encodePoint(sharedPoint)
     const [firstMessage, secondMessage] = compareBytes(this.outboundMessage, peerMessage) <= 0
       ? [this.outboundMessage, peerMessage]
       : [peerMessage, this.outboundMessage]
