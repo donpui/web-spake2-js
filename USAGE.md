@@ -154,6 +154,13 @@ NaCl SecretBox message proves possession of the same key. The subsequent
 phase-key HKDF and SecretBox framing belong to the broader Magic Wormhole
 client protocol and are not implemented by this package.
 
+Validate the complete code in the application before contacting the mailbox.
+The low-level profile accepts non-empty password and appid bytes. It does
+not check the code format or the strength of the secret words.
+The exchange releases its private state on success or failure in `finish()`.
+Call `pake.destroy()` if you abandon it earlier. Cleanup leaves caller-owned
+buffers intact. JavaScript cannot guarantee erasure of strings or BigInts.
+
 ## 6. Running SPAKE2+ (Augmented PAKE)
 
 SPAKE2+ is asymmetrical: the client knows the password, the server stores a verifier (`w0`, `L`). Registration happens offline:

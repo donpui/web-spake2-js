@@ -25,11 +25,15 @@ Implementation based on:
   `getTranscriptHash()` only when the full transcript hash is explicitly
   needed.
 
-## Original old message
+## Security
 
-This have not go through a formal cryptographic audit and should be awared in any use case.
+This library has not had a formal cryptographic audit. The Magic Wormhole
+implementation uses JavaScript BigInt arithmetic, which can vary in execution
+time. Cleanup reduces how long secrets remain accessible, but JavaScript
+cannot guarantee memory erasure.
 
-Also this do not protect against time attacks as operations are probably not constant-time.
+The [Magic Wormhole hardening proposal](WORMHOLE-HARDENING.md) covers
+key cleanup, a possible libsodium WebAssembly backend, and worker isolation.
 
 ## Documentation:
 

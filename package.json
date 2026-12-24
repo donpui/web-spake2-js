@@ -13,6 +13,7 @@
     "src",
     "README.md",
     "USAGE.md",
+    "WORMHOLE-HARDENING.md",
     "LICENSE"
   ],
   "sideEffects": false,

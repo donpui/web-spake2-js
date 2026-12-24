@@ -25,7 +25,11 @@ function passwordToScalar (password) {
     'SPAKE2 pw',
     48 // scalar length + 16, so that the reduction below is unbiased
   )
-  return bytesToBigInt(expanded) % ORDER
+  try {
+    return bytesToBigInt(expanded) % ORDER
+  } finally {
+    expanded.fill(0)
+  }
 }
 
 function randomScalar () {
@@ -71,32 +75,53 @@ function decodeWormholePoint (bytes) {
  * idSymmetric is the application's appid.
  */
 class MagicWormholeSPAKE2 {
-  constructor (password, idSymmetric, ephemeralScalar) {
-    if (password === undefined) throw new Error('Magic Wormhole code is required')
-    if (idSymmetric === undefined) throw new Error('Magic Wormhole appid is required')
+  #passwordHash
+  #idHash
+  #w
+  #x
+  #outboundMessage
+  #finished = false
 
-    this.password = toBytes(password).slice()
-    this.idSymmetric = toBytes(idSymmetric).slice()
-    this.w = passwordToScalar(this.password)
-    this.x = normalizeScalar(ephemeralScalar)
-    this.started = false
-    this.finished = false
+  constructor (password, idSymmetric, ephemeralScalar) {
+    const code = toBytes(password)
+    const appId = toBytes(idSymmetric)
+    if (!code.length) throw new Error('Magic Wormhole code is required')
+    if (!appId.length) throw new Error('Magic Wormhole appid is required')
+
+    this.#x = normalizeScalar(ephemeralScalar)
+    this.#w = passwordToScalar(code)
+    this.#passwordHash = sha256(code)
+    this.#idHash = sha256(appId)
+  }
+
+  // Also usable by a caller abandoning the exchange before finish(). BigInt
+  // storage is managed by the runtime, so we can only release those references.
+  destroy () {
+    this.#finished = true
+    this.#passwordHash?.fill(0)
+    this.#passwordHash = this.#idHash = this.#outboundMessage = undefined
+    this.#x = this.#w = undefined
   }
 
   start () {
-    if (this.started) throw new Error('Magic Wormhole SPAKE2 start() may only be called once')
-    this.started = true
-
-    const point = BASE.mul(this.x).add(S.mul(this.w))
-    this.outboundMessage = encodePoint(point)
-    return concatBytes(Uint8Array.from([SIDE_SYMMETRIC]), this.outboundMessage)
+    if (this.#finished || this.#outboundMessage) throw new Error('Magic Wormhole SPAKE2 start() may only be called once')
+    const point = BASE.mul(this.#x).add(S.mul(this.#w))
+    this.#outboundMessage = encodePoint(point)
+    return concatBytes(Uint8Array.from([SIDE_SYMMETRIC]), this.#outboundMessage)
   }
 
   finish (incomingSideAndMessage) {
-    if (!this.started) throw new Error('Magic Wormhole SPAKE2 start() must be called before finish()')
-    if (this.finished) throw new Error('Magic Wormhole SPAKE2 finish() may only be called once')
-    this.finished = true
+    if (this.#finished) throw new Error('Magic Wormhole SPAKE2 finish() may only be called once')
+    if (!this.#outboundMessage) throw new Error('Magic Wormhole SPAKE2 start() must be called before finish()')
+    this.#finished = true
+    try {
+      return this.#deriveKey(incomingSideAndMessage)
+    } finally {
+      this.destroy()
+    }
+  }
 
+  #deriveKey (incomingSideAndMessage) {
     const incoming = toBytes(incomingSideAndMessage)
     if (incoming.length !== 33 || incoming[0] !== SIDE_SYMMETRIC) {
       throw new Error('invalid Magic Wormhole SPAKE2 message')
@@ -104,24 +129,30 @@ class MagicWormholeSPAKE2 {
 
     const peerMessage = incoming.subarray(1)
     const peerPoint = decodeWormholePoint(peerMessage)
-    if (equalBytes(peerMessage, this.outboundMessage)) {
+    if (equalBytes(peerMessage, this.#outboundMessage)) {
       throw new Error('reflected Magic Wormhole SPAKE2 message')
     }
 
-    const unblinded = peerPoint.add(S.mul(this.w).neg())
-    const sharedPoint = unblinded.mul(this.x)
+    const unblinded = peerPoint.add(S.mul(this.#w).neg())
+    const sharedPoint = unblinded.mul(this.#x)
     const sharedPointBytes = encodePoint(sharedPoint)
-    const [firstMessage, secondMessage] = compareBytes(this.outboundMessage, peerMessage) <= 0
-      ? [this.outboundMessage, peerMessage]
-      : [peerMessage, this.outboundMessage]
+    const [firstMessage, secondMessage] = compareBytes(this.#outboundMessage, peerMessage) <= 0
+      ? [this.#outboundMessage, peerMessage]
+      : [peerMessage, this.#outboundMessage]
 
-    return sha256(concatBytes(
-      sha256(this.password),
-      sha256(this.idSymmetric),
+    const transcript = concatBytes(
+      this.#passwordHash,
+      this.#idHash,
       firstMessage,
       secondMessage,
       sharedPointBytes
-    ))
+    )
+    try {
+      return sha256(transcript)
+    } finally {
+      transcript.fill(0)
+      sharedPointBytes.fill(0)
+    }
   }
 }
 

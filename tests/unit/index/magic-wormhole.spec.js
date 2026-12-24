@@ -37,6 +37,29 @@ describe('Magic Wormhole SPAKE2 interoperability', function () {
     const messageA = a.start()
     const messageB = b.start()
     assert.deepStrictEqual(a.finish(messageB), b.finish(messageA))
+    assert.throws(() => a.finish(messageB), /only be called once/)
+    assert.throws(() => a.start(), /only be called once/)
+  })
+
+  it('keeps secrets private and can abandon an exchange without changing caller buffers', function () {
+    const input = Buffer.from(code)
+    const a = magicWormhole(input, appId)
+    a.start()
+    assert.deepStrictEqual(Object.keys(a), [])
+    a.destroy()
+    a.destroy()
+    assert.strictEqual(input.toString(), code)
+    assert.throws(() => a.finish(new Uint8Array()), /only be called once/)
+    const b = magicWormhole(code, appId)
+    b.destroy()
+    assert.throws(() => b.start(), /only be called once/)
+  })
+
+  it('requires non-empty code and appid inputs', function () {
+    for (const empty of [null, undefined, '', new Uint8Array()]) {
+      assert.throws(() => magicWormhole(empty, appId), /code is required/)
+      assert.throws(() => magicWormhole(code, empty), /appid is required/)
+    }
   })
 
   it('binds the key to the complete code and appid', function () {
