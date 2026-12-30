@@ -17,10 +17,27 @@ function encodeScalar (scalar, length) {
   return scalar.toArrayLike(Uint8Array, 'be', length)
 }
 
-function getCipherSuite (name) {
+const DEFAULT_SUITE = 'ED25519-SHA256-HKDF-SHA256-HMAC-SHA256'
+
+function getCipherSuite (name = DEFAULT_SUITE) {
   const cipherSuite = cipherSuites[name]
   if (!cipherSuite) throw new Error('undefined cipher suite')
   return cipherSuite
+}
+
+// JSON does not preserve typed arrays. Keep strings as strings so existing
+// snapshots and their UTF-8 interpretation stay unchanged.
+function savedBytes (value) {
+  return value == null || typeof value === 'string' ? value : Array.from(toBytes(value))
+}
+
+function savedOptions (options) {
+  const snapshot = { ...options }
+  if (options.context !== undefined) snapshot.context = savedBytes(options.context)
+  if (options.kdf?.AAD !== undefined) {
+    snapshot.kdf = { ...options.kdf, AAD: savedBytes(options.kdf.AAD) }
+  }
+  return snapshot
 }
 
 function optionalBytes (value) {
@@ -115,10 +132,11 @@ function computeMhfLength (cipherSuite, multiplier = 1) {
 
 class SPAKE2 {
   constructor (options, cipherSuite) {
-    const normalizedOptions = { ...options }
-    if (!normalizedOptions.kdf) normalizedOptions.kdf = {}
-    if (!normalizedOptions.mhf) normalizedOptions.mhf = {}
-    normalizedOptions.plus = options.plus
+    const normalizedOptions = {
+      ...options,
+      kdf: { ...options.kdf },
+      mhf: { ...options.mhf }
+    }
 
     if (normalizedOptions.plus && normalizedOptions.context === undefined) {
       const defaultContext = cipherSuite.suiteIds?.spake2Plus
@@ -260,18 +278,16 @@ class ClientSPAKE2State {
   save () {
     const { options, x, w, clientIdentity, serverIdentity } = this
     return {
-      options,
+      options: savedOptions(options),
       x: x.toString('hex'),
       w: w.toString('hex'),
-      clientIdentity,
-      serverIdentity
+      clientIdentity: savedBytes(clientIdentity),
+      serverIdentity: savedBytes(serverIdentity)
     }
   }
 
   static load ({ options, x, w, clientIdentity, serverIdentity }) {
-    let { suite } = options
-    if (suite === undefined) suite = 'ED25519-SHA256-HKDF-SHA256-HMAC-SHA256'
-    const cipherSuite = getCipherSuite(suite)
+    const cipherSuite = getCipherSuite(options.suite)
     return new ClientSPAKE2State({
       options,
       x: decodeSavedScalar(x, cipherSuite.curve, 'x'),
@@ -342,18 +358,16 @@ class ServerSPAKE2State {
   save () {
     const { options, y, w, clientIdentity, serverIdentity } = this
     return {
-      options,
+      options: savedOptions(options),
       y: y.toString('hex'),
       w: w.toString('hex'),
-      clientIdentity,
-      serverIdentity
+      clientIdentity: savedBytes(clientIdentity),
+      serverIdentity: savedBytes(serverIdentity)
     }
   }
 
   static load ({ options, y, w, clientIdentity, serverIdentity }) {
-    let { suite } = options
-    if (suite === undefined) suite = 'ED25519-SHA256-HKDF-SHA256-HMAC-SHA256'
-    const cipherSuite = getCipherSuite(suite)
+    const cipherSuite = getCipherSuite(options.suite)
     return new ServerSPAKE2State({
       options,
       y: decodeSavedScalar(y, cipherSuite.curve, 'y'),
@@ -430,19 +444,17 @@ class ClientSPAKE2PlusState {
   save () {
     const { options, x, w0, w1, clientIdentity, serverIdentity } = this
     return {
-      options,
+      options: savedOptions(options),
       x: x.toString('hex'),
       w0: w0.toString('hex'),
       w1: w1.toString('hex'),
-      clientIdentity,
-      serverIdentity
+      clientIdentity: savedBytes(clientIdentity),
+      serverIdentity: savedBytes(serverIdentity)
     }
   }
 
   static load ({ options, x, w0, w1, clientIdentity, serverIdentity }) {
-    let { suite } = options
-    if (suite === undefined) suite = 'ED25519-SHA256-HKDF-SHA256-HMAC-SHA256'
-    const cipherSuite = getCipherSuite(suite)
+    const cipherSuite = getCipherSuite(options.suite)
     return new ClientSPAKE2PlusState({
       options,
       x: decodeSavedScalar(x, cipherSuite.curve, 'x'),
@@ -519,19 +531,17 @@ class ServerSPAKE2PlusState {
   save () {
     const { options, y, w0, L, clientIdentity, serverIdentity, cipherSuite } = this
     return {
-      options,
+      options: savedOptions(options),
       y: y.toString('hex'),
       w0: w0.toString('hex'),
       L: toHex(cipherSuite.curve.encodePoint(L)),
-      clientIdentity,
-      serverIdentity
+      clientIdentity: savedBytes(clientIdentity),
+      serverIdentity: savedBytes(serverIdentity)
     }
   }
 
   static load ({ options, y, w0, L, clientIdentity, serverIdentity }) {
-    let { suite } = options
-    if (suite === undefined) suite = 'ED25519-SHA256-HKDF-SHA256-HMAC-SHA256'
-    const cipherSuite = getCipherSuite(suite)
+    const cipherSuite = getCipherSuite(options.suite)
     const pointBytes = typeof L === 'string' ? fromHex(L) : toBytes(L)
     return new ServerSPAKE2PlusState({
       options,
@@ -545,7 +555,7 @@ class ServerSPAKE2PlusState {
   }
 }
 
-class ClientSharedSecret {
+class SharedSecret {
   constructor ({ options, transcript, cipherSuite, clientMessage, serverMessage }) {
     this.options = options
     this.cipherSuite = cipherSuite
@@ -582,6 +592,56 @@ class ClientSharedSecret {
     const half = Math.floor(confirmationKeys.length / 2)
     this.KcA = confirmationKeys.subarray(0, half)
     this.KcB = confirmationKeys.subarray(half)
+  }
+
+  toBuffer () {
+    return bufferFrom(this.options.plus ? this.sharedKey : this.Ke)
+  }
+
+  toUint8Array () {
+    const bytes = this.options.plus ? this.sharedKey : this.Ke
+    return bytes.slice()
+  }
+
+  toKeBuffer () {
+    const bytes = this.options.plus ? this.sharedKey : this.Ke
+    return bufferFrom(bytes)
+  }
+
+  getTranscriptHash () {
+    return this.hashTranscript.slice()
+  }
+
+  save () {
+    const { options, transcript, clientMessage, serverMessage } = this
+    const saveData = {
+      options: savedOptions(options),
+      transcript: toHex(transcript)
+    }
+
+    if (options.plus) {
+      saveData.clientMessage = toHex(clientMessage)
+      saveData.serverMessage = toHex(serverMessage)
+    }
+
+    return saveData
+  }
+}
+
+function loadSharedSecret (Type, { options, transcript, clientMessage, serverMessage }) {
+  const decode = value => typeof value === 'string' ? fromHex(value) : toBytes(value)
+  return new Type({
+    options,
+    cipherSuite: getCipherSuite(options.suite),
+    transcript: decode(transcript),
+    clientMessage: clientMessage ? decode(clientMessage) : undefined,
+    serverMessage: serverMessage ? decode(serverMessage) : undefined
+  })
+}
+
+class ClientSharedSecret extends SharedSecret {
+  static load (saved) {
+    return loadSharedSecret(ClientSharedSecret, saved)
   }
 
   getConfirmation () {
@@ -607,92 +667,11 @@ class ClientSharedSecret {
       throw new Error('invalid confirmation from server')
     }
   }
-
-  toBuffer () {
-    return bufferFrom(this.options.plus ? this.sharedKey : this.Ke)
-  }
-
-  toUint8Array () {
-    const bytes = this.options.plus ? this.sharedKey : this.Ke
-    return bytes.slice()
-  }
-
-  toKeBuffer () {
-    const bytes = this.options.plus ? this.sharedKey : this.Ke
-    return bufferFrom(bytes)
-  }
-
-  getTranscriptHash () {
-    return this.hashTranscript.slice()
-  }
-
-  save () {
-    const { options, transcript, clientMessage, serverMessage } = this
-    const saveData = {
-      options,
-      transcript: toHex(transcript)
-    }
-
-    if (options.plus) {
-      saveData.clientMessage = toHex(clientMessage)
-      saveData.serverMessage = toHex(serverMessage)
-    }
-
-    return saveData
-  }
-
-  static load ({ options, transcript, clientMessage, serverMessage }) {
-    let { suite } = options
-    if (suite === undefined) suite = 'ED25519-SHA256-HKDF-SHA256-HMAC-SHA256'
-    const cipherSuite = getCipherSuite(suite)
-    return new ClientSharedSecret({
-      options,
-      transcript: typeof transcript === 'string' ? fromHex(transcript) : toBytes(transcript),
-      clientMessage: clientMessage ? (typeof clientMessage === 'string' ? fromHex(clientMessage) : toBytes(clientMessage)) : undefined,
-      serverMessage: serverMessage ? (typeof serverMessage === 'string' ? fromHex(serverMessage) : toBytes(serverMessage)) : undefined,
-      cipherSuite
-    })
-  }
 }
 
-class ServerSharedSecret {
-  constructor ({ options, transcript, cipherSuite, clientMessage, serverMessage }) {
-    this.options = options
-    this.cipherSuite = cipherSuite
-    this.transcript = transcript
-    this.clientMessage = clientMessage
-    this.serverMessage = serverMessage
-
-    if (options.plus && (!clientMessage || !serverMessage)) {
-      throw new Error('client and server messages are required for SPAKE2+ shared secrets')
-    }
-
-    const hashTranscript = cipherSuite.hash(transcript)
-    this.hashTranscript = hashTranscript
-
-    const aad = getAad(options)
-    const salt = new Uint8Array(0)
-
-    const hashLength = cipherSuite.hashLength
-
-    if (options.plus) {
-      const confirmLength = hashLength * 2
-      const confirmationKeys = cipherSuite.kdf(salt, hashTranscript, kdfInfo('ConfirmationKeys', aad), confirmLength)
-      const half = Math.floor(confirmationKeys.length / 2)
-      this.K_confirmP = confirmationKeys.subarray(0, half)
-      this.K_confirmV = confirmationKeys.subarray(half)
-      this.sharedKey = cipherSuite.kdf(salt, hashTranscript, kdfInfo('SharedKey', aad), hashLength)
-      return
-    }
-
-    const transcriptLen = hashTranscript.length
-    this.Ke = hashTranscript.subarray(0, Math.floor(transcriptLen / 2))
-    this.Ka = hashTranscript.subarray(Math.floor(transcriptLen / 2))
-
-    const confirmationKeys = cipherSuite.kdf(salt, this.Ka, kdfInfo('ConfirmationKeys', aad), hashLength)
-    const half = Math.floor(confirmationKeys.length / 2)
-    this.KcA = confirmationKeys.subarray(0, half)
-    this.KcB = confirmationKeys.subarray(half)
+class ServerSharedSecret extends SharedSecret {
+  static load (saved) {
+    return loadSharedSecret(ServerSharedSecret, saved)
   }
 
   getConfirmation () {
@@ -718,66 +697,11 @@ class ServerSharedSecret {
       throw new Error('invalid confirmation from client')
     }
   }
-
-  toBuffer () {
-    return bufferFrom(this.options.plus ? this.sharedKey : this.Ke)
-  }
-
-  toUint8Array () {
-    const bytes = this.options.plus ? this.sharedKey : this.Ke
-    return bytes.slice()
-  }
-
-  toKeBuffer () {
-    const bytes = this.options.plus ? this.sharedKey : this.Ke
-    return bufferFrom(bytes)
-  }
-
-  getTranscriptHash () {
-    return this.hashTranscript.slice()
-  }
-
-  save () {
-    const { options, transcript, clientMessage, serverMessage } = this
-    const saveData = {
-      options,
-      transcript: toHex(transcript)
-    }
-
-    if (options.plus) {
-      saveData.clientMessage = toHex(clientMessage)
-      saveData.serverMessage = toHex(serverMessage)
-    }
-
-    return saveData
-  }
-
-  static load ({ options, transcript, clientMessage, serverMessage }) {
-    let { suite } = options
-    if (suite === undefined) suite = 'ED25519-SHA256-HKDF-SHA256-HMAC-SHA256'
-    const cipherSuite = getCipherSuite(suite)
-    return new ServerSharedSecret({
-      options,
-      transcript: typeof transcript === 'string' ? fromHex(transcript) : toBytes(transcript),
-      clientMessage: clientMessage ? (typeof clientMessage === 'string' ? fromHex(clientMessage) : toBytes(clientMessage)) : undefined,
-      serverMessage: serverMessage ? (typeof serverMessage === 'string' ? fromHex(serverMessage) : toBytes(serverMessage)) : undefined,
-      cipherSuite
-    })
-  }
 }
 
 function spake2Factory (options = {}, plus = false) {
-  const normalizedOptions = {
-    ...options,
-    kdf: { ...(options.kdf || {}) },
-    mhf: { ...(options.mhf || {}) },
-    plus
-  }
-  let { suite } = normalizedOptions
-  if (suite === undefined) suite = 'ED25519-SHA256-HKDF-SHA256-HMAC-SHA256'
-  const cipherSuite = getCipherSuite(suite)
-  normalizedOptions.suite = suite
-  return new SPAKE2(normalizedOptions, cipherSuite)
+  const { suite = DEFAULT_SUITE } = options
+  return new SPAKE2({ ...options, suite, plus }, getCipherSuite(suite))
 }
 
 const spake2 = options => spake2Factory(options, false)

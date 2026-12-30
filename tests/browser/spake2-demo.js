@@ -1,3 +1,5 @@
+import { sha256, sha512 } from '../../src/lib/hash.js'
+import { hmacSha256, hmacSha512 } from '../../src/lib/hmac.js'
 import { magicWormhole, spake2Plus } from '../../src/index.js'
 
 function toHex (bytes) {
@@ -51,3 +53,7 @@ async function run () {
 }
 
 window.runSpake2Demo = run
+
+window.hashDemo = (data, key) => [
+  sha256(data), sha512(data), hmacSha256(data, key), hmacSha512(data, key)
+].map(toHex)

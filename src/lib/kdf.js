@@ -24,11 +24,11 @@ function hkdf (hmac, hashLen, salt, ikm, info, length) {
 /**
  * A key derivation function (KDF) based on HMAC with SHA256.
  *
- * @param {Buffer} salt The salt for the HKDF.
- * @param {Buffer} ikm The input key material.
- * @param {Buffer|string} info The info for the KDF.
+ * @param {Uint8Array|string} salt The salt for the HKDF.
+ * @param {Uint8Array|string} ikm The input key material.
+ * @param {Uint8Array|string} info The info for the KDF.
  * @param {number} [length=32] The desired output length in bytes.
- * @returns {Buffer} The derived key.
+ * @returns {Uint8Array} The derived key.
  */
 export function hkdfSha256 (salt, ikm, info, length = 32) {
   return hkdf(hmacSha256, 32, salt, ikm, info, length)
@@ -37,11 +37,11 @@ export function hkdfSha256 (salt, ikm, info, length = 32) {
 /**
  * A key derivation function (KDF) based on HMAC with SHA512.
  *
- * @param {Buffer} salt The salt for the HKDF.
- * @param {Buffer} ikm The input key material.
- * @param {Buffer|string} info The info for the KDF.
+ * @param {Uint8Array|string} salt The salt for the HKDF.
+ * @param {Uint8Array|string} ikm The input key material.
+ * @param {Uint8Array|string} info The info for the KDF.
  * @param {number} [length=64] The desired output length in bytes.
- * @returns {Buffer} The derived key.
+ * @returns {Uint8Array} The derived key.
  */
 export function hkdfSha512 (salt, ikm, info, length = 64) {
   return hkdf(hmacSha512, 64, salt, ikm, info, length)
