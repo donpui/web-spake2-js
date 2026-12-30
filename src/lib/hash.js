@@ -5,8 +5,8 @@ import { nativeCrypto } from './native.js'
 /**
  * Computes a hashed content with the Secure Hash Algorithm 2 (SHA2 / SHA256) algorithm.
  *
- * @param {Buffer} content The content to be hashed.
- * @returns {Buffer} The hashed content.
+ * @param {Uint8Array|string} content The content to be hashed.
+ * @returns {Uint8Array} The hashed content.
  */
 export function sha256 (content) {
   const input = toBytes(content)
@@ -19,8 +19,8 @@ export function sha256 (content) {
 /**
  * Computes a hashed content with the Secure Hash Algorithm 2 (SHA2 / SHA512) algorithm.
  *
- * @param {Buffer} content The content to be hashed.
- * @returns {Buffer} The hashed content.
+ * @param {Uint8Array|string} content The content to be hashed.
+ * @returns {Uint8Array} The hashed content.
  */
 export function sha512 (content) {
   const input = toBytes(content)

@@ -15,7 +15,7 @@ const testCases = [{
   hash: Buffer.from('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', 'hex')
 }]
 
-describe('lib/mhf.js', function () {
+describe('lib/hash.js', function () {
   describe('sha256', function () {
     it('should hash inputs correctly', async function () {
       for (let index = 0; index < testCases.length; index++) {
