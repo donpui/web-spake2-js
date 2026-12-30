@@ -32,8 +32,9 @@ implementation uses JavaScript BigInt arithmetic, which can vary in execution
 time. Cleanup reduces how long secrets remain accessible, but JavaScript
 cannot guarantee memory erasure.
 
-The [Magic Wormhole hardening proposal](WORMHOLE-HARDENING.md) covers
-key cleanup, a possible libsodium WebAssembly backend, and worker isolation.
+The [Magic Wormhole hardening plan](WORMHOLE-HARDENING.md) recommends
+evaluating libsodium WebAssembly inside the app’s existing transfer worker.
+It describes the expected benefits, limits and checks required before adoption.
 
 ## Documentation:
 
