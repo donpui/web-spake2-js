@@ -9,17 +9,24 @@ This guide walks through the practical steps for using `web-spake2-js` to run SP
 
 ## 1. Installation and Runtime
 
+Install the [tagged source](https://github.com/donpui/web-spake2-js/tree/v1.1.0)
+from GitHub with your package manager.
+
 ```bash
-bun add github:donpui/web-spake2-js   # or: npm install github:donpui/web-spake2-js
+bun add github:donpui/web-spake2-js#v1.1.0
 # or
-yarn add web-spake2-js
+npm install github:donpui/web-spake2-js#v1.1.0
 ```
 
-The test suite is exercised on Node.js 18+; Node.js 22 works as well. Ensure you run on a modern Node.js release with the built-in `crypto` module available.
+For reproducible deployments, pin the full Git commit and commit your
+lockfile. The annotated `v1.1.0` tag resolves to
+`2955438df77ca0a623563f1d75d7eafa3e8ac43b`. When installing by tag, Bun may
+show the tag object ID (`e2c6a08`) in the lockfile. Both identify the same
+source. Use Node.js 22 or later when running under Node.
 
 ### Importing
 
-The package is published as an ES module:
+The package uses ES modules.
 
 ```js
 import { spake2, spake2Plus } from 'web-spake2-js'
