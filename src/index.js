@@ -25,6 +25,21 @@ function getCipherSuite (name = DEFAULT_SUITE) {
   return cipherSuite
 }
 
+// JSON does not preserve typed arrays. Keep strings as strings so existing
+// snapshots and their UTF-8 interpretation stay unchanged.
+function savedBytes (value) {
+  return value == null || typeof value === 'string' ? value : Array.from(toBytes(value))
+}
+
+function savedOptions (options) {
+  const snapshot = { ...options }
+  if (options.context !== undefined) snapshot.context = savedBytes(options.context)
+  if (options.kdf?.AAD !== undefined) {
+    snapshot.kdf = { ...options.kdf, AAD: savedBytes(options.kdf.AAD) }
+  }
+  return snapshot
+}
+
 function optionalBytes (value) {
   return value === undefined || value === null ? new Uint8Array(0) : toBytes(value)
 }
@@ -263,11 +278,11 @@ class ClientSPAKE2State {
   save () {
     const { options, x, w, clientIdentity, serverIdentity } = this
     return {
-      options,
+      options: savedOptions(options),
       x: x.toString('hex'),
       w: w.toString('hex'),
-      clientIdentity,
-      serverIdentity
+      clientIdentity: savedBytes(clientIdentity),
+      serverIdentity: savedBytes(serverIdentity)
     }
   }
 
@@ -343,11 +358,11 @@ class ServerSPAKE2State {
   save () {
     const { options, y, w, clientIdentity, serverIdentity } = this
     return {
-      options,
+      options: savedOptions(options),
       y: y.toString('hex'),
       w: w.toString('hex'),
-      clientIdentity,
-      serverIdentity
+      clientIdentity: savedBytes(clientIdentity),
+      serverIdentity: savedBytes(serverIdentity)
     }
   }
 
@@ -429,12 +444,12 @@ class ClientSPAKE2PlusState {
   save () {
     const { options, x, w0, w1, clientIdentity, serverIdentity } = this
     return {
-      options,
+      options: savedOptions(options),
       x: x.toString('hex'),
       w0: w0.toString('hex'),
       w1: w1.toString('hex'),
-      clientIdentity,
-      serverIdentity
+      clientIdentity: savedBytes(clientIdentity),
+      serverIdentity: savedBytes(serverIdentity)
     }
   }
 
@@ -516,12 +531,12 @@ class ServerSPAKE2PlusState {
   save () {
     const { options, y, w0, L, clientIdentity, serverIdentity, cipherSuite } = this
     return {
-      options,
+      options: savedOptions(options),
       y: y.toString('hex'),
       w0: w0.toString('hex'),
       L: toHex(cipherSuite.curve.encodePoint(L)),
-      clientIdentity,
-      serverIdentity
+      clientIdentity: savedBytes(clientIdentity),
+      serverIdentity: savedBytes(serverIdentity)
     }
   }
 
@@ -600,7 +615,7 @@ class SharedSecret {
   save () {
     const { options, transcript, clientMessage, serverMessage } = this
     const saveData = {
-      options,
+      options: savedOptions(options),
       transcript: toHex(transcript)
     }
 
@@ -611,20 +626,24 @@ class SharedSecret {
 
     return saveData
   }
+}
 
-  static load ({ options, transcript, clientMessage, serverMessage }) {
-    const cipherSuite = getCipherSuite(options.suite)
-    return new this({
-      options,
-      transcript: typeof transcript === 'string' ? fromHex(transcript) : toBytes(transcript),
-      clientMessage: clientMessage ? (typeof clientMessage === 'string' ? fromHex(clientMessage) : toBytes(clientMessage)) : undefined,
-      serverMessage: serverMessage ? (typeof serverMessage === 'string' ? fromHex(serverMessage) : toBytes(serverMessage)) : undefined,
-      cipherSuite
-    })
-  }
+function loadSharedSecret (Type, { options, transcript, clientMessage, serverMessage }) {
+  const decode = value => typeof value === 'string' ? fromHex(value) : toBytes(value)
+  return new Type({
+    options,
+    cipherSuite: getCipherSuite(options.suite),
+    transcript: decode(transcript),
+    clientMessage: clientMessage ? decode(clientMessage) : undefined,
+    serverMessage: serverMessage ? decode(serverMessage) : undefined
+  })
 }
 
 class ClientSharedSecret extends SharedSecret {
+  static load (saved) {
+    return loadSharedSecret(ClientSharedSecret, saved)
+  }
+
   getConfirmation () {
     const { cipherSuite, options, transcript, serverMessage, KcA, K_confirmP } = this
     if (options.plus) {
@@ -651,6 +670,10 @@ class ClientSharedSecret extends SharedSecret {
 }
 
 class ServerSharedSecret extends SharedSecret {
+  static load (saved) {
+    return loadSharedSecret(ServerSharedSecret, saved)
+  }
+
   getConfirmation () {
     const { cipherSuite, options, clientMessage, transcript, K_confirmV, KcB } = this
     if (options.plus) {

@@ -119,7 +119,25 @@ const sharedSecretServer = serverSecret.toUint8Array()
 
 ### Persisting state (optional)
 
-`ClientSPAKE2State`, `ServerSPAKE2State`, `ClientSharedSecret`, and `ServerSharedSecret` each support `.save()` and static `.load(savedState)` helpers. This is useful if you must pause an exchange and resume later.
+The client and server states for SPAKE2 and SPAKE2+ and both shared-secret
+classes support `.save()` and static `.load(snapshot)`. Use the same class to
+restore the snapshot. For example, to resume a SPAKE2 client before `finish()`, use the following pattern.
+
+```js
+import { ClientSPAKE2State } from 'web-spake2-js'
+
+const snapshot = JSON.stringify(clientState.save())
+const resumed = ClientSPAKE2State.load(JSON.parse(snapshot))
+resumed.getMessage() // Recreate the local message before calling finish().
+```
+
+Snapshots support structured cloning and JSON. Binary identities, context and
+`kdf.AAD` are saved as arrays of byte values. Strings remain strings. Older
+snapshots with intact typed arrays still load. If JSON serialization already
+lost binary data in an older snapshot, start a new exchange.
+
+Saved state contains secrets. Keep it out of logs and URLs, protect it in
+storage, and delete it when you no longer need to resume the exchange.
 
 ---
 
