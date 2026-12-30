@@ -25,6 +25,18 @@ Implementation based on:
   `getTranscriptHash()` only when the full transcript hash is explicitly
   needed.
 
+## Versions
+
+The first Git release is [v1.1.0](https://github.com/donpui/web-spake2-js/tree/v1.1.0)
+at [`2955438`](https://github.com/donpui/web-spake2-js/commit/2955438df77ca0a623563f1d75d7eafa3e8ac43b).
+It includes private Magic Wormhole exchange state, explicit `destroy()` for
+abandoned handshakes and JSON persistence for SPAKE2 and SPAKE2+.
+
+Some earlier untagged commits also reported `1.1.0` in `package.json`.
+Use the resolved Git commit to identify those installs. For future releases,
+update the package version before tagging the tested commit as `vX.Y.Z`.
+Keep existing tags fixed and use a new version for subsequent changes.
+
 ## Security
 
 This library has not had a formal cryptographic audit. The Magic Wormhole
@@ -32,8 +44,9 @@ implementation uses JavaScript BigInt arithmetic, which can vary in execution
 time. Cleanup reduces how long secrets remain accessible, but JavaScript
 cannot guarantee memory erasure.
 
-The [Magic Wormhole hardening proposal](WORMHOLE-HARDENING.md) covers
-key cleanup, a possible libsodium WebAssembly backend, and worker isolation.
+The [Magic Wormhole hardening plan](WORMHOLE-HARDENING.md) recommends
+evaluating libsodium WebAssembly inside the app’s existing transfer worker.
+It describes the expected benefits, limits and checks required before adoption.
 
 ## Documentation:
 
